@@ -372,6 +372,9 @@ function save() {
 
 /* ==================== 自動存到電腦資料夾 ==================== */
 const DATA_FILE = 'sleep-data.json', KEEP_BACKUPS = 30;
+// 「存到資料夾」只在電腦上提供；手機的資料存在 App 裡
+const IS_PHONE = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const CAN_FOLDER = !!window.showDirectoryPicker && !IS_PHONE;
 let dirHandle = null, fileOK = false, lastFileSave = null, fileError = null, writeTimer = null;
 function idb() {
   return new Promise((res, rej) => {
@@ -445,9 +448,9 @@ async function syncWithFolder(firstTime) {
   resetForm(); renderAll(); buildChips();
 }
 async function connectFolder() {
-  if (!window.showDirectoryPicker) return alert('這個瀏覽器不支援存到資料夾，請改用 Chrome 或 Edge 開啟。');
+  if (!CAN_FOLDER) return alert('這個瀏覽器不支援存到資料夾，請改用 Chrome 或 Edge 開啟。');
   try {
-    const h = await showDirectoryPicker({ id: 'sleep-tracker', mode: 'readwrite' });
+    const h = await window.showDirectoryPicker({ id: 'sleep-tracker', mode: 'readwrite' });
     dirHandle = h; fileOK = true; await kv('put', 'dir', h);
     await syncWithFolder(true);
     toast(`📁 已連接「${h.name}」，之後會自動存檔`);
@@ -463,7 +466,7 @@ async function reconnectFolder() {
   renderFileStatus();
 }
 async function initFolder() {
-  if (!window.showDirectoryPicker) return renderFileStatus();
+  if (!CAN_FOLDER) return renderFileStatus();
   try {
     dirHandle = await kv('get', 'dir') || null;
     if (dirHandle && await dirHandle.queryPermission({ mode: 'readwrite' }) === 'granted') { fileOK = true; await syncWithFolder(false); }
@@ -472,9 +475,9 @@ async function initFolder() {
 }
 function renderFileStatus() {
   const p = $('#fileStatus'), t = d => d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
-  const fc = $('#folderCard'); if (fc) fc.style.display = window.showDirectoryPicker ? '' : 'none';
-  if (!window.showDirectoryPicker) {
-    p.className = 'pill'; p.textContent = matchMedia('(pointer: coarse)').matches ? '📱 資料存在這支手機' : '💾 資料存在瀏覽器';
+  const fc = $('#folderCard'); if (fc) fc.style.display = CAN_FOLDER ? '' : 'none';
+  if (!CAN_FOLDER) {
+    p.className = 'pill'; p.textContent = IS_PHONE ? '📱 資料存在這支手機' : '💾 資料存在瀏覽器';
     p.title = '資料只存在這個裝置。要傳到電腦，請到「設定與備份」匯出';
   }
   else if (fileOK && !fileError) { p.className = 'pill ok'; p.textContent = `📁 自動存檔中${lastFileSave ? '・' + t(lastFileSave) : ''}`; p.title = `存在「${dirHandle.name}\\${DATA_FILE}」`; }
@@ -1130,7 +1133,7 @@ function renderAll() {
   if ($('#tab-badges').classList.contains('active')) renderBadges();
   if ($('#tab-settings').classList.contains('active')) renderSettings();
 }
-$('#fileStatus').addEventListener('click', () => (!window.showDirectoryPicker || (fileOK && !fileError)) ? showTab('settings') : reconnectFolder());
+$('#fileStatus').addEventListener('click', () => (!CAN_FOLDER || (fileOK && !fileError)) ? showTab('settings') : reconnectFolder());
 
 /* ==================== 手機 App（PWA） ==================== */
 const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
