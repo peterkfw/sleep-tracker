@@ -1018,25 +1018,43 @@ function computeBadges() {
   const list = {
     1: [
       ['first', '🌱', '第一步', '完成第一筆紀錄', n, 1],
+      ['goal1', '✅', '剛剛好', '第一次達成睡眠目標', cnt(e => e.dur >= g), 1],
+      ['tag1', '🏷️', '小小觀察家', '第一次勾選標籤', cnt(e => e.tags && e.tags.length), 1],
+      ['note1', '✍️', '夢境初體驗', '寫下第一則備註／夢境', cnt(e => e.note), 1],
+      ['nowake', '🛌', '一覺到天亮', '半夜醒來次數填 0', cnt(e => e.wakeups === 0), 1],
+      ['quick', '⚡', '秒睡高手', '躺床 5 分鐘內就睡著（有填入睡時間）', cnt(e => e.latency > 0 && e.latency <= 5), 1],
       ['perfect', '🌟', '完美一夜', '睡眠品質 5 星且精神 😄', cnt(e => e.quality === 5 && e.mood === 5), 1],
       ['owl', '🦉', '夜貓子', '凌晨 2 點後才睡（不鼓勵啦）', cnt(e => e.bedOff >= 120), 1],
       ['bear', '🐻', '冬眠熊', '單晚睡滿 10 小時', cnt(e => e.dur >= 600), 1],
     ],
     2: [
       ['week', '📅', '一週達人', '連續紀錄 7 天', longestLog, 7],
-      ['early', '🐦', '早睡鳥', '23:00 前入睡 10 次', cnt(e => e.bedOff < -60), 10],
-      ['riser', '🌅', '晨型人', '6:30 前起床 10 次', cnt(e => e.wakeMin < 390), 10],
+      ['goal3', '🔥', '三連勝', '連續 3 晚達成睡眠目標', bestStreak(e => e.dur >= g), 3],
+      ['total30', '🌕', '滿月', '累積 30 筆紀錄', n, 30],
+      ['goodq7', '⭐', '好眠一週', '累積 7 晚睡眠品質 4 星以上', cnt(e => e.quality >= 4), 7],
+      ['energy5', '😄', '元氣滿滿', '累積 5 天起床精神 😄', cnt(e => e.mood === 5), 5],
       ['dream', '💭', '夢境收藏家', '寫下 10 則備註／夢境', cnt(e => e.note), 10],
     ],
     3: [
       ['month', '🗓️', '月度堅持', '連續紀錄 30 天', longestLog, 30],
       ['goal7', '😴', '睡飽飽', '連續 7 晚達成睡眠目標', bestStreak(e => e.dur >= g), 7],
+      ['early', '🐦', '早睡鳥', '23:00 前入睡 10 次', cnt(e => e.bedOff < -60), 10],
       ['regular', '🎯', '規律大師', '近 14 筆的作息規律分數 ≥ 80', cs, 80],
       ['tagger', '🔬', '睡眠科學家', '有 20 晚勾選了標籤', cnt(e => e.tags && e.tags.length), 20],
       ['hundred', '💯', '百夜傳說', '累積 100 筆紀錄', n, 100],
     ],
-    4: [],
-    5: [],
+    4: [
+      ['streak100', '🏃', '百日堅持', '連續紀錄 100 天', longestLog, 100],
+      ['total300', '📚', '三百夜', '累積 300 筆紀錄', n, 300],
+      ['full30', '🔋', '充飽電', '累計 30 晚睡滿 8 小時 30 分', cnt(e => e.dur >= 510), 30],
+    ],
+    5: [
+      ['streak500', '👑', '五百日王者', '連續紀錄 500 天', longestLog, 500],
+      ['total1000', '🏛️', '千夜傳奇', '累積 1000 筆紀錄', n, 1000],
+      ['full100', '♾️', '永動電池', '累計 100 晚睡滿 8 小時 30 分', cnt(e => e.dur >= 510), 100],
+      ['early50', '🦅', '早睡之王', '23:00 前入睡 50 次', cnt(e => e.bedOff < -60), 50],
+      ['riser', '🌅', '晨型人', '6:30 前起床 10 次', cnt(e => e.wakeMin < 390), 10],
+    ],
   };
   return Object.entries(list).flatMap(([tier, items]) => items.map(([id, e, nm, d, v, target]) =>
     ({ id, tier: +tier, e, n: nm, d, v: Math.min(v || 0, target), target, got: (v || 0) >= target })));
