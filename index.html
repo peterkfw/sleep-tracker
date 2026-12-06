@@ -292,7 +292,12 @@
 
   <!-- ===== 成就 ===== -->
   <section class="tab" id="tab-badges">
-    <div class="card"><h2>🏆 成就徽章</h2><p class="sub" id="badgeSummary"></p><div class="badges" id="badgeGrid"></div></div>
+    <div class="filters">
+      <span class="muted">難度：</span>
+      <div class="seg" id="tierSeg"></div>
+    </div>
+    <div class="card" style="padding-bottom:6px"><h2>🏆 成就徽章</h2><p class="sub" id="badgeSummary"></p></div>
+    <div id="badgeTiers"></div>
   </section>
 
   <!-- ===== 設定 ===== -->
@@ -1008,28 +1013,70 @@ function computeBadges() {
   const recent14 = E.slice(-14);
   const cs = recent14.length >= 10 ? consistencyScore(recent14) : 0;
   const longestLog = bestStreak(() => true);
-  const list = [
-    ['first', '🌱', '第一步', '完成第一筆紀錄', n, 1],
-    ['week', '📅', '一週達人', '連續紀錄 7 天', longestLog, 7],
-    ['month', '🗓️', '月度堅持', '連續紀錄 30 天', longestLog, 30],
-    ['hundred', '💯', '百夜傳說', '累積 100 筆紀錄', n, 100],
-    ['goal7', '😴', '睡飽飽', '連續 7 晚達成睡眠目標', bestStreak(e => e.dur >= g), 7],
-    ['early', '🐦', '早睡鳥', '23:00 前入睡 10 次', cnt(e => e.bedOff < -60), 10],
-    ['riser', '🌅', '晨型人', '6:30 前起床 10 次', cnt(e => e.wakeMin < 390), 10],
-    ['regular', '🎯', '規律大師', '近 14 筆的作息規律分數 ≥ 80', cs, 80],
-    ['dream', '💭', '夢境收藏家', '寫下 10 則備註／夢境', cnt(e => e.note), 10],
-    ['tagger', '🔬', '睡眠科學家', '有 20 晚勾選了標籤', cnt(e => e.tags && e.tags.length), 20],
-    ['perfect', '🌟', '完美一夜', '睡眠品質 5 星且精神 😄', cnt(e => e.quality === 5 && e.mood === 5), 1],
-    ['owl', '🦉', '夜貓子', '凌晨 2 點後才睡（不鼓勵啦）', cnt(e => e.bedOff >= 120), 1],
-    ['bear', '🐻', '冬眠熊', '單晚睡滿 10 小時', cnt(e => e.dur >= 600), 1],
-  ];
-  return list.map(([id, e, nm, d, v, target]) => ({ id, e, n: nm, d, v: Math.min(v || 0, target), target, got: (v || 0) >= target }));
+  // 新增成就：在對應難度加一行 [代號, 圖示, 名稱, 說明, 目前數值, 目標數值]
+  // 難度 1 ★ 入門 → 5 ★★★★★ 傳說
+  const list = {
+    1: [
+      ['first', '🌱', '第一步', '完成第一筆紀錄', n, 1],
+      ['perfect', '🌟', '完美一夜', '睡眠品質 5 星且精神 😄', cnt(e => e.quality === 5 && e.mood === 5), 1],
+      ['owl', '🦉', '夜貓子', '凌晨 2 點後才睡（不鼓勵啦）', cnt(e => e.bedOff >= 120), 1],
+      ['bear', '🐻', '冬眠熊', '單晚睡滿 10 小時', cnt(e => e.dur >= 600), 1],
+    ],
+    2: [
+      ['week', '📅', '一週達人', '連續紀錄 7 天', longestLog, 7],
+      ['early', '🐦', '早睡鳥', '23:00 前入睡 10 次', cnt(e => e.bedOff < -60), 10],
+      ['riser', '🌅', '晨型人', '6:30 前起床 10 次', cnt(e => e.wakeMin < 390), 10],
+      ['dream', '💭', '夢境收藏家', '寫下 10 則備註／夢境', cnt(e => e.note), 10],
+    ],
+    3: [
+      ['month', '🗓️', '月度堅持', '連續紀錄 30 天', longestLog, 30],
+      ['goal7', '😴', '睡飽飽', '連續 7 晚達成睡眠目標', bestStreak(e => e.dur >= g), 7],
+      ['regular', '🎯', '規律大師', '近 14 筆的作息規律分數 ≥ 80', cs, 80],
+      ['tagger', '🔬', '睡眠科學家', '有 20 晚勾選了標籤', cnt(e => e.tags && e.tags.length), 20],
+      ['hundred', '💯', '百夜傳說', '累積 100 筆紀錄', n, 100],
+    ],
+    4: [],
+    5: [],
+  };
+  return Object.entries(list).flatMap(([tier, items]) => items.map(([id, e, nm, d, v, target]) =>
+    ({ id, tier: +tier, e, n: nm, d, v: Math.min(v || 0, target), target, got: (v || 0) >= target })));
+}
+const TIERS = [
+  { t: 1, name: '入門', hint: '剛開始記錄就能拿到' },
+  { t: 2, name: '初級', hint: '持續記錄一兩週' },
+  { t: 3, name: '中級', hint: '需要一個月左右的好習慣' },
+  { t: 4, name: '高級', hint: '長期堅持的挑戰' },
+  { t: 5, name: '傳說', hint: '真正的睡眠大師' },
+];
+const stars = t => '★'.repeat(t) + '<span style="opacity:.25">' + '★'.repeat(5 - t) + '</span>';
+let tierFilter = 0; // 0 = 全部
+$('#tierSeg').innerHTML = `<button data-t="0" class="on">全部</button>` + TIERS.map(x => `<button data-t="${x.t}">${'★'.repeat(x.t)}</button>`).join('');
+$('#tierSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  tierFilter = +b.dataset.t; $$('#tierSeg button').forEach(x => x.classList.toggle('on', x === b)); renderBadges();
+});
+function badgeCard(x) {
+  return `<div class="badge ${x.got ? '' : 'locked'}"><div class="e">${x.e}</div><div class="n">${x.n}</div><div class="d">${x.d}</div>` +
+    (x.got ? '<div class="d" style="color:var(--good);margin-top:6px">✔ 已解鎖</div>'
+           : `<div class="progress"><div style="width:${x.v / x.target * 100}%"></div></div><div class="d" style="margin-top:4px">${Math.round(x.v)} / ${x.target}</div>`) + `</div>`;
 }
 function renderBadges() {
   const b = computeBadges(), got = b.filter(x => x.got).length;
-  $('#badgeSummary').textContent = `已解鎖 ${got} / ${b.length} 個成就`;
-  $('#badgeGrid').innerHTML = b.map(x => `<div class="badge ${x.got ? '' : 'locked'}"><div class="e">${x.e}</div><div class="n">${x.n}</div><div class="d">${x.d}</div>` +
-    (x.got ? '<div class="d" style="color:var(--good);margin-top:6px">✔ 已解鎖</div>' : `<div class="progress"><div style="width:${x.v / x.target * 100}%"></div></div><div class="d" style="margin-top:4px">${Math.round(x.v)} / ${x.target}</div>`) + `</div>`).join('');
+  $('#badgeSummary').innerHTML = `已解鎖 <b>${got}</b> / ${b.length} 個成就　·　` +
+    TIERS.map(x => { const tb = b.filter(y => y.tier === x.t); return tb.length ? `<span title="${x.name}" style="white-space:nowrap">${'★'.repeat(x.t)} ${tb.filter(y => y.got).length}/${tb.length}</span>` : ''; }).filter(Boolean).join('　');
+  $('#badgeTiers').innerHTML = TIERS.filter(x => !tierFilter || x.t === tierFilter).map(x => {
+    const tb = b.filter(y => y.tier === x.t), tg = tb.filter(y => y.got).length;
+    const pct = tb.length ? tg / tb.length * 100 : 0;
+    return `<div class="card">
+      <div class="inline" style="justify-content:space-between;flex-wrap:wrap">
+        <h2 style="margin:0"><span style="color:var(--warning);letter-spacing:1px">${stars(x.t)}</span>　${x.name}</h2>
+        <span class="muted" style="font-size:13px">${tb.length ? `已解鎖 ${tg} / ${tb.length}${tg === tb.length ? '　🎉 全部完成' : ''}` : ''}</span>
+      </div>
+      <p class="sub" style="margin:4px 0 10px">${x.hint}</p>
+      ${tb.length ? `<div class="progress" style="margin:0 0 14px"><div style="width:${pct}%"></div></div><div class="badges">${tb.map(badgeCard).join('')}</div>`
+                  : `<div class="empty" style="padding:14px">🔒 新的成就即將推出，敬請期待</div>`}
+    </div>`;
+  }).join('');
 }
 
 /* ==================== 設定、備份 ==================== */

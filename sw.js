@@ -1,5 +1,5 @@
 // 離線快取：沒有網路也能開啟 App。更新 App 時把版本號 +1。
-const CACHE = 'sleep-tracker-v2';
+const CACHE = 'sleep-tracker-v3';
 const FILES = ['./', './index.html', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
 
