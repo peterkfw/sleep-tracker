@@ -1,0 +1,8 @@
+# 只上傳 App 本身，你的睡眠資料永遠不會被上傳
+*
+!.gitignore
+!index.html
+!manifest.webmanifest
+!sw.js
+!icons/
+!icons/*.png

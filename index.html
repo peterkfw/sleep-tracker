@@ -1,0 +1,1171 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>睡眠追蹤器</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#111318">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="睡眠追蹤">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #111318;
+    --surface-1: #191919;
+    --surface-2: #22252c;
+    --surface-3: #2c3038;
+    --border: #33373f;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --grid: #2e3138;
+    --series-1: #338ced;   /* 睡眠時數 */
+    --series-2: #e76624;   /* 7 日平均 */
+    --accent: #9887ef;
+    --good: #0aac23;
+    --warning: #fbb315;
+    --critical: #dc3c3d;
+    --neg: #eb6263;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text-primary);
+    font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, sans-serif;
+    font-size: 15px; line-height: 1.5;
+    background-image: radial-gradient(1200px 500px at 80% -10%, #1d2440 0%, transparent 60%);
+    background-attachment: fixed;
+  }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 20px 16px 60px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+  header h1 { font-size: 24px; margin: 0; letter-spacing: 1px; }
+  .moon { font-size: 30px; }
+  .greeting { color: var(--text-secondary); margin: 0 0 16px; font-size: 14px; }
+  nav { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 18px; position: sticky; top: 0; z-index: 5;
+        background: rgba(17,19,24,.85); backdrop-filter: blur(8px); padding: 8px 0; }
+  nav button { background: transparent; color: var(--text-secondary); border: 1px solid transparent; padding: 7px 14px;
+               border-radius: 999px; cursor: pointer; font: inherit; }
+  @media (max-width: 760px) {
+    nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-left: -16px; margin-right: -16px; padding: 8px 16px; }
+    nav::-webkit-scrollbar { display: none; }
+    nav button { flex: none; padding: 7px 12px; }
+    .wrap { padding-top: max(14px, env(safe-area-inset-top)); }
+  }
+  nav button:hover { color: var(--text-primary); background: var(--surface-2); }
+  nav button.active { color: var(--text-primary); background: var(--surface-3); border-color: var(--border); }
+  .tab { display: none; }
+  .tab.active { display: block; animation: fade .25s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; margin-bottom: 16px; }
+  .card h2 { font-size: 17px; margin: 0 0 4px; }
+  .card .sub { color: var(--text-secondary); font-size: 13px; margin: 0 0 14px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+  @media (max-width: 760px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+  .tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+  .tile .label { color: var(--text-secondary); font-size: 13px; }
+  .tile .value { font-size: 26px; font-weight: 700; margin: 2px 0; font-variant-numeric: tabular-nums; }
+  .tile .hint { color: var(--text-secondary); font-size: 12px; }
+  label.f { display: block; font-size: 13px; color: var(--text-secondary); margin-bottom: 5px; }
+  input, textarea, select {
+    background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 10px;
+    padding: 9px 11px; font: inherit; width: 100%;
+  }
+  input[type=time], input[type=date] { font-size: 18px; font-variant-numeric: tabular-nums; }
+  input:focus, textarea:focus, select:focus { outline: 2px solid var(--series-1); outline-offset: 1px; }
+  .row { display: grid; gap: 12px; grid-template-columns: repeat(3, 1fr); margin-bottom: 14px; }
+  .row > div { min-width: 0; }
+  .row.row2 { grid-template-columns: 1fr 1fr; }
+  @media (max-width: 760px) { .row { grid-template-columns: 1fr 1fr; } .row.row2 { grid-template-columns: 1fr; } }
+  @media (max-width: 420px) { input[type=time], input[type=date] { font-size: 16px; padding: 8px; } }
+  .inline { display: flex; gap: 6px; align-items: center; }
+  .btn { background: var(--surface-3); color: var(--text-primary); border: 1px solid var(--border); border-radius: 10px;
+         padding: 9px 16px; cursor: pointer; font: inherit; white-space: nowrap; }
+  .btn:hover { filter: brightness(1.2); }
+  .btn.primary { background: var(--series-1); border-color: var(--series-1); color: #fff; font-weight: 700; }
+  .btn.small { padding: 5px 10px; font-size: 13px; }
+  .btn.danger { color: #ff9a9a; }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .chip { border: 1px solid var(--border); background: var(--surface-2); color: var(--text-secondary); border-radius: 999px;
+          padding: 5px 12px; cursor: pointer; user-select: none; font-size: 14px; }
+  .chip.on { background: #1e3a5f; border-color: var(--series-1); color: var(--text-primary); }
+  .rating { display: flex; gap: 4px; }
+  .rating button { background: none; border: none; font-size: 26px; cursor: pointer; filter: grayscale(1) opacity(.35); padding: 0 2px; transition: transform .1s; }
+  .rating button.on { filter: none; }
+  .rating button:hover { transform: scale(1.15); }
+  .preview { margin: 4px 0 14px; padding: 12px 14px; border-radius: 10px; background: var(--surface-2); font-size: 15px; }
+  .preview b { font-size: 20px; }
+  .toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(40px); opacity: 0;
+           background: var(--surface-3); border: 1px solid var(--border); padding: 12px 20px; border-radius: 12px;
+           transition: .3s; z-index: 50; max-width: 90vw; text-align: center; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .filters { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
+  .seg button { background: var(--surface-2); border: 1px solid var(--border); color: var(--text-secondary); padding: 6px 14px; cursor: pointer; font: inherit; font-size: 14px; }
+  .seg button:first-child { border-radius: 10px 0 0 10px; }
+  .seg button:last-child { border-radius: 0 10px 10px 0; }
+  .seg button + button { border-left: none; }
+  .seg button.on { background: var(--surface-3); color: var(--text-primary); }
+  .seg { display: inline-flex; }
+  svg text { fill: var(--text-secondary); font-size: 11px; font-family: inherit; }
+  .legend { display: flex; gap: 16px; font-size: 13px; color: var(--text-secondary); margin-bottom: 6px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 5px; }
+  .legend i.line { height: 2px; border-radius: 1px; vertical-align: 3px; width: 16px; }
+  .legend i.dash { height: 0; border-top: 2px dashed var(--text-secondary); background: none; width: 16px; vertical-align: 3px; }
+  #tip { position: fixed; pointer-events: none; background: #0b0c10; border: 1px solid var(--border); border-radius: 10px;
+         padding: 8px 11px; font-size: 13px; z-index: 60; display: none; max-width: 260px; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+  #tip .t { color: var(--text-secondary); font-size: 12px; }
+  .hit { fill: transparent; cursor: default; }
+  .hit:hover { fill: rgba(255,255,255,.04); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--text-secondary); font-weight: normal; font-size: 13px; }
+  td.num { font-variant-numeric: tabular-nums; }
+  .tbl-wrap { overflow-x: auto; }
+  .note { color: var(--text-secondary); font-size: 13px; max-width: 260px; }
+  .insight { padding: 10px 0; border-bottom: 1px dashed var(--border); display: flex; gap: 10px; }
+  .insight:last-child { border-bottom: none; }
+  .insight .ic { font-size: 20px; }
+  .badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+  .badge { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 14px; text-align: center; }
+  .badge .e { font-size: 34px; }
+  .badge .n { font-weight: 700; margin-top: 4px; }
+  .badge .d { color: var(--text-secondary); font-size: 12px; }
+  .badge.locked { opacity: .4; }
+  .badge.locked .e { filter: grayscale(1); }
+  .tagrow { display: grid; grid-template-columns: 130px 1fr 90px 90px; gap: 10px; align-items: center; padding: 6px 0; font-size: 14px; }
+  @media (max-width: 760px) { .tagrow { grid-template-columns: 96px minmax(40px, 1fr) 64px 50px; gap: 6px; font-size: 13px; } }
+  .tagrow .bar-bg { position: relative; height: 14px; }
+  .tagrow .mid { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--text-secondary); }
+  .tagrow .bar { position: absolute; top: 0; height: 14px; border-radius: 4px; }
+  .muted { color: var(--text-secondary); }
+  .banner { background: #3a2f12; border: 1px solid #6b5418; color: #ffd98a; border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-size: 14px; display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+  .calc-out { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  .calc-out div { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; text-align: center; min-width: 110px; }
+  .calc-out div b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .calc-out div.best { border-color: var(--good); }
+  .calc-out div span { font-size: 12px; color: var(--text-secondary); }
+  .empty { text-align: center; color: var(--text-secondary); padding: 30px 10px; }
+  .progress { height: 8px; background: var(--surface-3); border-radius: 99px; overflow: hidden; margin-top: 8px; }
+  .progress > div { height: 100%; background: var(--series-1); border-radius: 99px; }
+  .pill { margin-left: auto; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-secondary);
+          border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .pill.ok { border-color: #1f5a2a; color: #8fe39d; }
+  .pill.warn { border-color: #6b5418; color: #ffd98a; background: #3a2f12; }
+  .tipbox { font-size: 14px; color: var(--text-secondary); border-left: 3px solid var(--accent); padding: 4px 12px; margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><span class="moon">🌙</span><h1>睡眠追蹤器</h1><button class="pill" id="fileStatus"></button></header>
+  <p class="greeting" id="greeting"></p>
+
+  <nav id="nav">
+    <button data-tab="log" class="active">📝 今日紀錄</button>
+    <button data-tab="charts">📊 圖表分析</button>
+    <button data-tab="history">📅 歷史紀錄</button>
+    <button data-tab="tools">🧮 小工具</button>
+    <button data-tab="badges">🏆 成就</button>
+    <button data-tab="settings">⚙️ 設定與備份</button>
+  </nav>
+
+  <!-- ===== 今日紀錄 ===== -->
+  <section class="tab active" id="tab-log">
+    <div id="installHint"></div>
+    <div id="backupBanner"></div>
+    <div class="tiles" id="tiles"></div>
+
+    <div class="card">
+      <h2 id="formTitle">記錄昨晚的睡眠</h2>
+      <p class="sub">日期＝你「起床」的那一天。入睡時間若在中午 12 點以後，會自動當作前一天晚上。</p>
+      <div class="row">
+        <div><label class="f">起床日期</label><input type="date" id="fDate"></div>
+        <div><label class="f">昨晚入睡時間</label><input type="time" id="fBed"></div>
+        <div><label class="f">今天起床時間</label>
+          <div class="inline"><input type="time" id="fWake"><button class="btn small" id="btnNow" title="設為現在">現在</button></div>
+        </div>
+      </div>
+      <div class="row">
+        <div><label class="f">躺床多久才睡著（分鐘）</label><input type="number" id="fLatency" min="0" max="300" placeholder="例如 15"></div>
+        <div><label class="f">半夜醒來次數</label><input type="number" id="fWakeups" min="0" max="30" placeholder="0"></div>
+        <div><label class="f">午睡（分鐘，可不填）</label><input type="number" id="fNap" min="0" max="300" placeholder="0"></div>
+      </div>
+      <div class="row row2">
+        <div><label class="f">睡眠品質</label><div class="rating" id="rQuality"></div></div>
+        <div><label class="f">起床精神</label><div class="rating" id="rMood"></div></div>
+      </div>
+      <div style="margin-bottom:14px">
+        <label class="f">昨天發生了什麼？（可複選，用來分析哪些習慣影響你的睡眠）</label>
+        <div class="chips" id="tagChips"></div>
+      </div>
+      <div style="margin-bottom:14px">
+        <label class="f">備註／夢境日記 💭</label>
+        <textarea id="fNote" rows="2" placeholder="做了什麼夢？睡前在想什麼？"></textarea>
+      </div>
+      <div class="preview" id="preview">輸入時間後，這裡會顯示睡眠時數</div>
+      <div class="inline">
+        <button class="btn primary" id="btnSave">💾 儲存紀錄</button>
+        <button class="btn" id="btnReset">清除表單</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>💡 今日小知識</h2>
+      <div class="tipbox" id="dailyTip"></div>
+    </div>
+  </section>
+
+  <!-- ===== 圖表 ===== -->
+  <section class="tab" id="tab-charts">
+    <div class="filters">
+      <span class="muted">時間範圍：</span>
+      <div class="seg" id="rangeSeg">
+        <button data-r="7">7 天</button><button data-r="30" class="on">30 天</button><button data-r="90">90 天</button><button data-r="0">全部</button>
+      </div>
+    </div>
+    <div class="card"><h2>🔍 睡眠洞察</h2><p class="sub">根據你的紀錄自動產生</p><div id="insights"></div></div>
+    <div class="card">
+      <h2>每晚睡眠時數</h2>
+      <div class="legend"><span><i style="background:var(--series-1)"></i>睡眠時數</span><span><i class="line" style="background:var(--series-2)"></i>7 日平均</span><span><i class="dash"></i>目標</span></div>
+      <div id="chartDur"></div>
+    </div>
+    <div class="card">
+      <h2>作息時間表</h2>
+      <p class="sub">每條代表一晚：上端＝入睡，下端＝起床。條越整齊，作息越規律。</p>
+      <div class="legend"><span><i class="dash"></i>目標入睡／起床時間</span></div>
+      <div id="chartSched"></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><h2>星期幾睡最多？</h2><p class="sub">依起床日統計平均睡眠時數</p><div id="chartWeek"></div></div>
+      <div class="card"><h2>睡眠月曆</h2><p class="sub">最近 18 週，顏色越亮睡越久</p><div id="chartCal"></div><div id="calLegend" class="legend" style="margin-top:8px"></div></div>
+    </div>
+    <div class="card">
+      <h2>🧪 習慣對睡眠的影響</h2>
+      <p class="sub">比較「有這個標籤」和「沒有」的夜晚（全部紀錄，每組至少 2 晚才會出現）</p>
+      <div id="tagImpact"></div>
+    </div>
+  </section>
+
+  <!-- ===== 歷史 ===== -->
+  <section class="tab" id="tab-history">
+    <div class="card">
+      <div class="inline" style="justify-content:space-between;margin-bottom:10px">
+        <h2 style="margin:0">所有紀錄</h2>
+        <input type="search" id="search" placeholder="搜尋備註或標籤…" style="max-width:220px">
+      </div>
+      <div class="tbl-wrap"><table id="histTable"></table></div>
+    </div>
+  </section>
+
+  <!-- ===== 小工具 ===== -->
+  <section class="tab" id="tab-tools">
+    <div class="card">
+      <h2>⏰ 睡眠週期計算機</h2>
+      <p class="sub">一個睡眠週期約 90 分鐘，在週期結束時醒來會比較不昏沉。已預留 <span id="calcLatency">15</span> 分鐘入睡時間。</p>
+      <div class="row" style="grid-template-columns: 1fr auto; align-items:end">
+        <div><label class="f">我想在幾點起床？</label><input type="time" id="calcWake" value="07:00"></div>
+        <button class="btn" id="calcBtn1">算出該幾點睡</button>
+      </div>
+      <div class="calc-out" id="calcOut1"></div>
+      <hr style="border:none;border-top:1px solid var(--border);margin:18px 0">
+      <div class="inline"><button class="btn" id="calcBtn2">😴 如果我現在去睡…</button></div>
+      <div class="calc-out" id="calcOut2"></div>
+    </div>
+    <div class="card">
+      <h2>🛏️ 今晚該幾點上床？</h2>
+      <p class="sub">依照你的目標睡眠時數和最近的睡眠負債建議</p>
+      <div id="tonight"></div>
+    </div>
+    <div class="card">
+      <h2>🌬️ 4-7-8 呼吸放鬆法</h2>
+      <p class="sub">吸氣 4 秒、憋氣 7 秒、吐氣 8 秒，重複 4 輪，幫助入睡。</p>
+      <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
+        <div id="breathCircle" style="width:140px;height:140px;border-radius:50%;background:radial-gradient(circle,#3b4a8a,#1b2240);display:flex;align-items:center;justify-content:center;transition:transform 4s ease-in-out;font-size:18px;text-align:center">準備</div>
+        <div><button class="btn" id="breathBtn">開始</button><p class="muted" id="breathInfo" style="margin:8px 0 0"></p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 成就 ===== -->
+  <section class="tab" id="tab-badges">
+    <div class="card"><h2>🏆 成就徽章</h2><p class="sub" id="badgeSummary"></p><div class="badges" id="badgeGrid"></div></div>
+  </section>
+
+  <!-- ===== 設定 ===== -->
+  <section class="tab" id="tab-settings">
+    <div class="card">
+      <h2>🎯 我的目標</h2>
+      <div class="row">
+        <div><label class="f">你的暱稱</label><input id="sName" placeholder="可不填"></div>
+        <div><label class="f">每晚目標睡眠（小時）</label><input type="number" id="sGoal" min="4" max="12" step="0.25"></div>
+        <div><label class="f">預計入睡時間（計算機用）</label><input type="number" id="sLatency" min="0" max="90" placeholder="15"></div>
+      </div>
+      <div class="row">
+        <div><label class="f">目標入睡時間</label><input type="time" id="sBed"></div>
+        <div><label class="f">目標起床時間</label><input type="time" id="sWake"></div>
+        <div><label class="f">自訂標籤（用逗號分隔）</label><input id="sTags"></div>
+      </div>
+      <button class="btn primary" id="btnSaveSettings">儲存設定</button>
+    </div>
+    <div class="card" id="folderCard">
+      <h2>📁 自動存到電腦資料夾</h2>
+      <p class="sub">選一次資料夾（建議選 <b>D:\sleep tracker</b>），之後每次新增、修改、刪除紀錄，都會自動寫進資料夾裡的 <b>sleep-data.json</b>，
+        並在 <b>backups</b> 子資料夾保留每天一份備份（保留最近 30 天）。需要用 Chrome 或 Edge 開啟。</p>
+      <div class="inline" style="flex-wrap:wrap">
+        <button class="btn primary" id="btnConnect">📁 選擇／更換資料夾</button>
+        <button class="btn" id="btnDisconnect">取消連接</button>
+      </div>
+      <p class="muted" id="folderInfo" style="font-size:13px;margin:10px 0 0"></p>
+    </div>
+    <div class="card">
+      <h2>🔄 手機 ⇄ 電腦 傳資料</h2>
+      <p class="sub">手機和電腦各自存一份資料。要同步時：在一邊按「匯出」，把檔案傳到另一邊（LINE、Email、Google 雲端硬碟都可以），再按「匯入」。
+        匯入會<b>自動合併</b>，同一天的紀錄保留比較晚修改的那筆，不會蓋掉你的資料。</p>
+      <div class="inline" style="flex-wrap:wrap">
+        <button class="btn primary" id="btnExportJson">📤 匯出／分享備份 (.json)</button>
+        <button class="btn" id="btnExportCsv">⬇️ 匯出 Excel 用 (.csv)</button>
+        <button class="btn" id="btnImport">⬆️ 匯入備份</button>
+        <input type="file" id="importFile" accept=".json" hidden>
+      </div>
+      <p class="muted" id="backupInfo" style="font-size:13px;margin:10px 0 0"></p>
+    </div>
+    <div class="card">
+      <h2>🧹 其他</h2>
+      <div class="inline" style="flex-wrap:wrap">
+        <button class="btn" id="btnDemo">🎲 載入 60 天範例資料（試玩用）</button>
+        <button class="btn danger" id="btnClear">🗑️ 清除所有資料</button>
+      </div>
+    </div>
+  </section>
+</div>
+<div id="tip"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ==================== 資料 ==================== */
+const LS_KEY = 'sleepTracker.v1';
+const DEFAULT_TAGS = ['☕ 咖啡因', '🍺 喝酒', '🏃 運動', '📱 睡前滑手機', '😰 壓力大', '🍜 吃宵夜', '💤 午睡', '🛁 洗澡放鬆', '📖 睡前閱讀', '💻 熬夜工作'];
+let state = {
+  entries: [],
+  settings: { name: '', goal: 480, targetBed: '23:30', targetWake: '07:30', latency: 15, tags: DEFAULT_TAGS.slice() },
+  lastBackup: null
+};
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(LS_KEY));
+    if (s) state = { ...state, ...s, settings: { ...state.settings, ...(s.settings || {}) } };
+  } catch (e) { console.warn(e); }
+  state.entries.forEach(computeEntry);
+  sortEntries();
+}
+function save() {
+  state.savedAt = Date.now();
+  const plain = { ...state, entries: state.entries.map(stripComputed) };
+  try { localStorage.setItem(LS_KEY, JSON.stringify(plain)); }
+  catch (e) { if (!save.warned && !fileOK) { save.warned = true; alert('⚠ 這個瀏覽器環境無法儲存資料，關閉後紀錄會消失。請用 Chrome 或 Edge 直接開啟這個檔案。'); } }
+  scheduleFileWrite();
+}
+
+/* ==================== 自動存到電腦資料夾 ==================== */
+const DATA_FILE = 'sleep-data.json', KEEP_BACKUPS = 30;
+let dirHandle = null, fileOK = false, lastFileSave = null, fileError = null, writeTimer = null;
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('sleepTracker', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function kv(op, k, v) {
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const st = db.transaction('kv', op === 'get' ? 'readonly' : 'readwrite').objectStore('kv');
+    const r = op === 'get' ? st.get(k) : op === 'del' ? st.delete(k) : st.put(v, k);
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+function snapshot() {
+  return { app: 'sleep-tracker', version: 1, savedAt: new Date(state.savedAt || Date.now()).toISOString(),
+           settings: state.settings, entries: state.entries.map(stripComputed) };
+}
+function validEntries(arr) {
+  return (arr || []).filter(e => e && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && /^\d{2}:\d{2}$/.test(e.bed) && /^\d{2}:\d{2}$/.test(e.wake));
+}
+async function writeJson(dir, name, data) {
+  const fh = await dir.getFileHandle(name, { create: true });
+  const w = await fh.createWritable(); await w.write(JSON.stringify(data, null, 2)); await w.close();
+}
+async function readDataFile() {
+  try {
+    const fh = await dirHandle.getFileHandle(DATA_FILE);
+    const data = JSON.parse(await (await fh.getFile()).text());
+    return Array.isArray(data.entries) ? data : null;
+  } catch (e) { if (e.name === 'NotFoundError') return null; throw e; }
+}
+function scheduleFileWrite() { if (!fileOK) return; clearTimeout(writeTimer); writeTimer = setTimeout(flushFile, 300); }
+async function flushFile() {
+  if (!fileOK) return;
+  try {
+    const snap = snapshot();
+    await writeJson(dirHandle, DATA_FILE, snap);
+    const bk = await dirHandle.getDirectoryHandle('backups', { create: true });
+    await writeJson(bk, `sleep-data_${todayKey()}.json`, snap);
+    const names = [];
+    for await (const [name] of bk.entries()) if (/^sleep-data_\d{4}-\d{2}-\d{2}\.json$/.test(name)) names.push(name);
+    names.sort(); for (const n of names.slice(0, Math.max(0, names.length - KEEP_BACKUPS))) await bk.removeEntry(n);
+    lastFileSave = new Date(); fileError = null;
+  } catch (e) {
+    console.error(e); fileError = e.message;
+    if (e.name === 'NotAllowedError' || e.name === 'SecurityError') fileOK = false;
+  }
+  renderFileStatus();
+}
+function applyData(data, mode) { // mode: 'replace' | 'merge'（同一天保留較晚修改的那筆）
+  const map = new Map((mode === 'replace' ? [] : state.entries).map(e => [e.date, stripComputed(e)]));
+  validEntries(data.entries).forEach(e => {
+    const cur = map.get(e.date);
+    if (!cur || (e.updatedAt || 0) >= (cur.updatedAt || 0)) map.set(e.date, e);
+  });
+  state.entries = [...map.values()].map(computeEntry); sortEntries();
+  if (data.settings) state.settings = { ...state.settings, ...data.settings };
+}
+// 連上資料夾後：比較資料夾檔案和瀏覽器內的資料，較新的為準
+async function syncWithFolder(firstTime) {
+  const data = await readDataFile();
+  if (data && validEntries(data.entries).length) {
+    const fileTime = Date.parse(data.savedAt) || 0;
+    if (firstTime && state.entries.length) applyData(data, 'merge');
+    else if (!state.savedAt || fileTime >= state.savedAt) applyData(data, 'replace');
+  }
+  save(); // 把結果寫回資料夾和瀏覽器
+  resetForm(); renderAll(); buildChips();
+}
+async function connectFolder() {
+  if (!window.showDirectoryPicker) return alert('這個瀏覽器不支援存到資料夾，請改用 Chrome 或 Edge 開啟。');
+  try {
+    const h = await showDirectoryPicker({ id: 'sleep-tracker', mode: 'readwrite' });
+    dirHandle = h; fileOK = true; await kv('put', 'dir', h);
+    await syncWithFolder(true);
+    toast(`📁 已連接「${h.name}」，之後會自動存檔`);
+  } catch (e) { if (e.name !== 'AbortError') alert('連接失敗：' + e.message); }
+}
+async function reconnectFolder() {
+  if (!dirHandle) return connectFolder();
+  try {
+    if (await dirHandle.requestPermission({ mode: 'readwrite' }) === 'granted') {
+      fileOK = true; await syncWithFolder(false); toast(`📁 已重新連接「${dirHandle.name}」`);
+    }
+  } catch (e) { alert('重新連接失敗：' + e.message); }
+  renderFileStatus();
+}
+async function initFolder() {
+  if (!window.showDirectoryPicker) return renderFileStatus();
+  try {
+    dirHandle = await kv('get', 'dir') || null;
+    if (dirHandle && await dirHandle.queryPermission({ mode: 'readwrite' }) === 'granted') { fileOK = true; await syncWithFolder(false); }
+  } catch (e) { console.warn(e); }
+  renderFileStatus();
+}
+function renderFileStatus() {
+  const p = $('#fileStatus'), t = d => d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+  const fc = $('#folderCard'); if (fc) fc.style.display = window.showDirectoryPicker ? '' : 'none';
+  if (!window.showDirectoryPicker) {
+    p.className = 'pill'; p.textContent = matchMedia('(pointer: coarse)').matches ? '📱 資料存在這支手機' : '💾 資料存在瀏覽器';
+    p.title = '資料只存在這個裝置。要傳到電腦，請到「設定與備份」匯出';
+  }
+  else if (fileOK && !fileError) { p.className = 'pill ok'; p.textContent = `📁 自動存檔中${lastFileSave ? '・' + t(lastFileSave) : ''}`; p.title = `存在「${dirHandle.name}\\${DATA_FILE}」`; }
+  else if (dirHandle) { p.className = 'pill warn'; p.textContent = '📁 點這裡重新連接資料夾'; p.title = fileError || '瀏覽器需要你再次允許存取資料夾'; }
+  else { p.className = 'pill warn'; p.textContent = '📁 尚未設定存檔資料夾'; p.title = '點一下選擇資料夾'; }
+  const info = $('#folderInfo');
+  if (info) info.textContent = fileOK ? `✔ 已連接資料夾「${dirHandle.name}」，檔案：${DATA_FILE}${lastFileSave ? '，上次存檔 ' + lastFileSave.toLocaleString('zh-TW') : ''}${fileError ? '　⚠ ' + fileError : ''}`
+    : dirHandle ? `資料夾「${dirHandle.name}」需要重新允許存取，請點上方的按鈕或右上角的提示。` : '尚未連接資料夾，目前資料只存在瀏覽器裡。';
+}
+function stripComputed(e) { const { bedOff, wakeMin, dur, inBed, ...rest } = e; return rest; }
+function sortEntries() { state.entries.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0); }
+
+/* ==================== 工具函式 ==================== */
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const pad = n => String(n).padStart(2, '0');
+const toMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const bedOffset = t => { const m = toMin(t); return m >= 720 ? m - 1440 : m; }; // 相對於起床日 00:00
+const clock = m => { m = Math.round(((m % 1440) + 1440) % 1440); return pad(Math.floor(m / 60)) + ':' + pad(m % 60); };
+const fmtDur = m => { m = Math.round(m); const s = m < 0 ? '-' : ''; m = Math.abs(m); return s + Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + pad(m % 60) + 'm' : ''); };
+const fmtDurZh = m => { m = Math.round(Math.abs(m)); const h = Math.floor(m / 60), mm = m % 60; return (h ? h + ' 小時' : '') + (mm ? ' ' + mm + ' 分' : (h ? '' : '0 分')); };
+const keyOf = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const parseKey = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const todayKey = () => keyOf(new Date());
+const WD = ['日', '一', '二', '三', '四', '五', '六'];
+const mean = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : NaN;
+const sd = a => { if (a.length < 2) return 0; const m = mean(a); return Math.sqrt(mean(a.map(v => (v - m) ** 2))); };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const QUALITY = ['⭐', '⭐', '⭐', '⭐', '⭐'];
+const MOODS = ['😫', '😕', '😐', '🙂', '😄'];
+const MOOD_NAMES = ['超累', '有點累', '普通', '不錯', '精神好'];
+
+function computeEntry(e) {
+  e.bedOff = bedOffset(e.bed);
+  e.wakeMin = toMin(e.wake);
+  e.inBed = e.wakeMin - e.bedOff;
+  if (e.inBed <= 0) e.inBed += 1440;
+  e.dur = Math.max(0, e.inBed - (e.latency || 0));
+  return e;
+}
+function toast(msg) { const t = $('#toast'); t.innerHTML = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3200); }
+
+/* ==================== 導覽 ==================== */
+$('#nav').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  showTab(b.dataset.tab);
+});
+function showTab(name) {
+  $$('#nav button').forEach(x => x.classList.toggle('active', x.dataset.tab === name));
+  $$('.tab').forEach(x => x.classList.toggle('active', x.id === 'tab-' + name));
+  renderAll();
+}
+
+/* ==================== 表單 ==================== */
+let form = { quality: 0, mood: 0, tags: new Set() };
+function buildRating(el, items, names, field) {
+  el.innerHTML = items.map((x, i) => `<button type="button" data-v="${i + 1}" title="${names ? names[i] : (i + 1) + ' 星'}">${x}</button>`).join('');
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const v = +b.dataset.v; form[field] = form[field] === v ? 0 : v; paintRating(el, field, names);
+  });
+}
+function paintRating(el, field, names) {
+  [...el.children].forEach((b, i) => b.classList.toggle('on', names ? (i + 1 === form[field]) : (i < form[field])));
+}
+function buildChips() {
+  const el = $('#tagChips');
+  const all = [...new Set([...state.settings.tags, ...form.tags])];
+  el.innerHTML = all.map(t => `<span class="chip ${form.tags.has(t) ? 'on' : ''}" data-t="${esc(t)}">${esc(t)}</span>`).join('') +
+    `<span class="chip" data-add="1">＋ 自訂</span>`;
+}
+$('#tagChips').addEventListener('click', e => {
+  const c = e.target.closest('.chip'); if (!c) return;
+  if (c.dataset.add) {
+    const t = prompt('新增標籤（可以加個 emoji，例如「🍫 吃甜食」）：');
+    if (t && t.trim()) { const v = t.trim(); if (!state.settings.tags.includes(v)) { state.settings.tags.push(v); save(); } form.tags.add(v); }
+  } else {
+    const t = c.dataset.t; form.tags.has(t) ? form.tags.delete(t) : form.tags.add(t);
+  }
+  buildChips();
+});
+
+function resetForm(dateKey) {
+  const last = state.entries[state.entries.length - 1];
+  const dk = dateKey || todayKey();
+  const ex = state.entries.find(e => e.date === dk);
+  if (ex) return fillForm(ex);
+  $('#fDate').value = dk;
+  $('#fBed').value = last ? last.bed : state.settings.targetBed;
+  const now = new Date();
+  $('#fWake').value = (now.getHours() >= 4 && now.getHours() <= 13) ? pad(now.getHours()) + ':' + pad(Math.floor(now.getMinutes() / 5) * 5) : (last ? last.wake : state.settings.targetWake);
+  $('#fLatency').value = ''; $('#fWakeups').value = ''; $('#fNap').value = ''; $('#fNote').value = '';
+  form = { quality: 0, mood: 0, tags: new Set() };
+  $('#formTitle').textContent = '記錄昨晚的睡眠';
+  refreshForm();
+}
+function fillForm(e) {
+  $('#fDate').value = e.date; $('#fBed').value = e.bed; $('#fWake').value = e.wake;
+  $('#fLatency').value = e.latency || ''; $('#fWakeups').value = e.wakeups ?? ''; $('#fNap').value = e.nap || ''; $('#fNote').value = e.note || '';
+  form = { quality: e.quality || 0, mood: e.mood || 0, tags: new Set(e.tags || []) };
+  $('#formTitle').textContent = '✏️ 編輯 ' + e.date + ' 的紀錄';
+  refreshForm();
+}
+function refreshForm() {
+  paintRating($('#rQuality'), 'quality'); paintRating($('#rMood'), 'mood', MOOD_NAMES); buildChips(); updatePreview();
+}
+function readForm() {
+  const bed = $('#fBed').value, wake = $('#fWake').value, date = $('#fDate').value;
+  if (!bed || !wake || !date) return null;
+  const e = {
+    date, bed, wake,
+    latency: +$('#fLatency').value || 0,
+    wakeups: $('#fWakeups').value === '' ? null : +$('#fWakeups').value,
+    nap: +$('#fNap').value || 0,
+    quality: form.quality || null, mood: form.mood || null,
+    tags: [...form.tags], note: $('#fNote').value.trim()
+  };
+  return computeEntry(e);
+}
+function updatePreview() {
+  const e = readForm();
+  if (!e) { $('#preview').textContent = '輸入時間後，這裡會顯示睡眠時數'; return; }
+  const goal = state.settings.goal, diff = e.dur - goal;
+  const bedDay = e.bedOff < 0 ? '前一晚' : '當天凌晨';
+  let msg = `${bedDay} ${e.bed} 入睡 → ${e.wake} 起床，共睡 <b>${fmtDurZh(e.dur)}</b>`;
+  if (e.latency) msg += `<span class="muted">（躺床 ${fmtDurZh(e.inBed)}）</span>`;
+  msg += diff >= 0 ? `　<span style="color:var(--good)">✔ 達成目標 ${fmtDur(goal)}</span>` : `　<span class="muted">距離目標還差 ${fmtDurZh(-diff)}</span>`;
+  if (e.dur > 14 * 60) msg += `<br><span style="color:var(--warning)">⚠ 超過 14 小時，確認一下時間有沒有填錯？</span>`;
+  $('#preview').innerHTML = msg;
+}
+['#fBed', '#fWake', '#fLatency', '#fDate'].forEach(s => $(s).addEventListener('input', updatePreview));
+$('#fDate').addEventListener('change', () => { const ex = state.entries.find(e => e.date === $('#fDate').value); if (ex) fillForm(ex); else { $('#formTitle').textContent = '記錄昨晚的睡眠'; updatePreview(); } });
+$('#btnNow').addEventListener('click', () => { const n = new Date(); $('#fWake').value = pad(n.getHours()) + ':' + pad(n.getMinutes()); updatePreview(); });
+$('#btnReset').addEventListener('click', () => resetForm());
+$('#btnSave').addEventListener('click', () => {
+  const e = readForm();
+  if (!e) return toast('請填寫日期、入睡和起床時間');
+  if (e.date > todayKey()) return toast('不能記錄未來的日期喔 😆');
+  const beforeBadges = new Set(computeBadges().filter(b => b.got).map(b => b.id));
+  e.updatedAt = Date.now();
+  const i = state.entries.findIndex(x => x.date === e.date);
+  if (i >= 0) state.entries[i] = e; else state.entries.push(e);
+  sortEntries(); save();
+  const newBadges = computeBadges().filter(b => b.got && !beforeBadges.has(b.id));
+  toast(sleepComment(e) + (newBadges.length ? `<br>🏆 解鎖成就：${newBadges.map(b => b.e + ' ' + b.n).join('、')}` : ''));
+  $('#formTitle').textContent = '✏️ 編輯 ' + e.date + ' 的紀錄';
+  renderAll();
+});
+function sleepComment(e) {
+  const g = state.settings.goal, r = e.dur / g;
+  if (r >= 1.25) return `睡了 ${fmtDurZh(e.dur)}，超級充電 🔋 偶爾補眠很好，但太多也可能讓人更昏沉喔`;
+  if (r >= 1) return `睡了 ${fmtDurZh(e.dur)}，達標！今天會是美好的一天 ☀️`;
+  if (r >= 0.85) return `睡了 ${fmtDurZh(e.dur)}，差一點點就達標，今晚早點睡吧 🙂`;
+  if (r >= 0.7) return `睡了 ${fmtDurZh(e.dur)}，有點不夠，記得適時休息 ☕`;
+  return `只睡了 ${fmtDurZh(e.dur)} 😵 今天辛苦了，找機會補個午覺吧`;
+}
+
+/* ==================== 統計 ==================== */
+function entriesInLastDays(n) {
+  if (!n) return state.entries.slice();
+  const from = keyOf(addDays(new Date(), -(n - 1)));
+  return state.entries.filter(e => e.date >= from);
+}
+function streak() {
+  const set = new Set(state.entries.map(e => e.date));
+  let d = new Date(); if (!set.has(keyOf(d))) d = addDays(d, -1);
+  let n = 0; while (set.has(keyOf(d))) { n++; d = addDays(d, -1); }
+  return n;
+}
+function bestStreak(pred) {
+  let best = 0, cur = 0, prev = null;
+  for (const e of state.entries) {
+    const consecutive = prev && keyOf(addDays(parseKey(prev), 1)) === e.date;
+    cur = pred(e) ? (consecutive ? cur + 1 : 1) : 0;
+    best = Math.max(best, cur); prev = e.date;
+  }
+  return best;
+}
+function consistencyScore(list) {
+  if (list.length < 3) return null;
+  const s = (sd(list.map(e => e.bedOff)) + sd(list.map(e => e.wakeMin))) / 2;
+  return Math.round(100 * Math.exp(-s / 60));
+}
+function sleepDebt7() {
+  const list = entriesInLastDays(7);
+  return list.reduce((s, e) => s + (state.settings.goal - e.dur), 0);
+}
+function midSleep(e) { return e.bedOff + e.inBed / 2; }
+
+/* ==================== 今日頁 ==================== */
+function renderTiles() {
+  const w = entriesInLastDays(7), all = state.entries;
+  const avg = mean(w.map(e => e.dur));
+  const debt = sleepDebt7();
+  const cs = consistencyScore(entriesInLastDays(14));
+  const st = streak();
+  const t = (label, value, hint) => `<div class="tile"><div class="label">${label}</div><div class="value">${value}</div><div class="hint">${hint}</div></div>`;
+  $('#tiles').innerHTML =
+    t('近 7 天平均睡眠', w.length ? fmtDur(avg) : '—', w.length ? `目標 ${fmtDur(state.settings.goal)}　${avg >= state.settings.goal ? '✔ 達標' : '差 ' + fmtDur(state.settings.goal - avg)}` : '還沒有紀錄') +
+    t('近 7 天睡眠負債', w.length ? (debt > 0 ? fmtDur(debt) : '0h') : '—', w.length ? (debt > 0 ? '比目標少睡的總和' : '🎉 沒有負債，還多睡了 ' + fmtDur(-debt)) : '') +
+    t('作息規律分數', cs == null ? '—' : cs + '<span style="font-size:14px" class="muted"> / 100</span>', cs == null ? '至少需要 3 筆紀錄' : (cs >= 80 ? '非常規律 👍' : cs >= 60 ? '還不錯' : '時間有點亂喔')) +
+    t('連續紀錄', st + ' <span style="font-size:14px" class="muted">天</span>', `共 ${all.length} 筆紀錄 ${st >= 7 ? '🔥' : ''}`);
+}
+function renderGreeting() {
+  const h = new Date().getHours(), n = state.settings.name ? state.settings.name + '，' : '';
+  const g = h < 5 ? `${n}這麼晚還沒睡嗎？🦉` : h < 11 ? `${n}早安！昨晚睡得好嗎？☀️` : h < 14 ? `${n}午安～` : h < 18 ? `${n}下午好，喝咖啡要注意時間喔 ☕` : h < 22 ? `${n}晚上好，記得預留放鬆時間 🌆` : `${n}該準備睡覺囉 🌙`;
+  const d = new Date();
+  $('#greeting').textContent = `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}（${WD[d.getDay()]}）　${g}`;
+}
+function renderBackupBanner() {
+  const n = state.entries.length;
+  const days = state.lastBackup ? (Date.now() - state.lastBackup) / 864e5 : Infinity;
+  if (n >= 7 && days > 14 && !fileOK) {
+    $('#backupBanner').innerHTML = `<div class="banner"><span>📦 ${state.lastBackup ? '已經 ' + Math.floor(days) + ' 天沒有備份了' : '你還沒備份過資料'}，建議匯出一份以防萬一。</span><button class="btn small" onclick="exportJson()">立即備份</button></div>`;
+  } else $('#backupBanner').innerHTML = '';
+}
+const TIPS = [
+  '睡前 1 小時避免藍光（手機、電腦），可以讓褪黑激素正常分泌。',
+  '咖啡因的半衰期約 5～6 小時，下午 2 點後的咖啡可能會影響入睡。',
+  '每天固定時間起床（包括週末）是調整生理時鐘最有效的方法。',
+  '臥室溫度約 18～22°C 最適合入睡。',
+  '酒精雖然讓人比較快睡著，但會破壞後半夜的睡眠品質。',
+  '躺床 20 分鐘還睡不著，可以起來做點安靜的事，有睡意再回床上。',
+  '早上起床後曬 10～15 分鐘太陽，晚上會比較容易想睡。',
+  '午睡建議控制在 20～30 分鐘內，且不要太晚（下午 3 點前）。',
+  '規律運動能改善睡眠，但睡前 2 小時內避免劇烈運動。',
+  '「週末補眠」造成的作息時差，叫做社交時差（social jetlag），像每週都在出國。',
+  '睡前寫下明天的待辦清單，可以減少躺在床上胡思亂想。',
+  '成人建議每晚睡 7～9 小時，青少年需要 8～10 小時。',
+  '洗個溫水澡後體溫下降的過程，有助於身體進入睡眠模式。',
+  '把床只留給睡覺，避免在床上工作或追劇，大腦會更容易把床和睡眠連結。'
+];
+function renderTip() { const d = new Date(); const i = (d.getFullYear() * 400 + d.getMonth() * 31 + d.getDate()) % TIPS.length; $('#dailyTip').textContent = TIPS[i]; }
+
+/* ==================== 圖表 ==================== */
+let range = 30;
+$('#rangeSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  range = +b.dataset.r; $$('#rangeSeg button').forEach(x => x.classList.toggle('on', x === b)); renderCharts();
+});
+function daySlots() {
+  let start;
+  if (range) start = addDays(new Date(), -(range - 1));
+  else start = state.entries.length ? parseKey(state.entries[0].date) : addDays(new Date(), -6);
+  const map = new Map(state.entries.map(e => [e.date, e]));
+  const out = []; const end = todayKey();
+  for (let d = new Date(start.getFullYear(), start.getMonth(), start.getDate()); keyOf(d) <= end; d = addDays(d, 1)) {
+    const k = keyOf(d); out.push({ key: k, d: new Date(d), e: map.get(k) });
+  }
+  return out;
+}
+function tipHtml(e) {
+  const d = parseKey(e.date);
+  return `<div class="t">${e.date}（${WD[d.getDay()]}）</div><b>${fmtDurZh(e.dur)}</b><br>${e.bed} → ${e.wake}` +
+    (e.quality ? `<br>品質 ${'⭐'.repeat(e.quality)}` : '') + (e.mood ? `　精神 ${MOODS[e.mood - 1]}` : '') +
+    (e.tags && e.tags.length ? `<br><span class="t">${esc(e.tags.join('、'))}</span>` : '') + (e.note ? `<br><span class="t">💭 ${esc(e.note.slice(0, 60))}</span>` : '');
+}
+function barPath(x, yTop, w, yBase, r) {
+  r = Math.max(0, Math.min(r, w / 2, yBase - yTop));
+  return `M${x},${yBase}V${yTop + r}Q${x},${yTop} ${x + r},${yTop}H${x + w - r}Q${x + w},${yTop} ${x + w},${yTop + r}V${yBase}Z`;
+}
+function xLabelEvery(n, iw) { return Math.max(1, Math.ceil(n * 42 / iw)); }
+function chartW() { const w = $("#chartDur").clientWidth || 720; return Math.round(Math.min(720, Math.max(300, w))); }
+function shortDate(d) { return (d.getMonth() + 1) + '/' + d.getDate(); }
+
+function chartDuration(slots) {
+  const W = chartW(), H = 260, m = { l: 40, r: 12, t: 14, b: 26 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const goalH = state.settings.goal / 60;
+  const maxH = Math.max(10, Math.ceil(Math.max(goalH, ...slots.map(s => s.e ? s.e.dur / 60 : 0)) + 0.5));
+  const y = v => m.t + ih - (v / maxH) * ih;
+  const bw = iw / slots.length, barW = Math.max(2, Math.min(26, bw * 0.7));
+  let g = '';
+  for (let h = 0; h <= maxH; h += 2) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(h)}" y2="${y(h)}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${y(h) + 4}" text-anchor="end">${h}h</text>`;
+  const every = xLabelEvery(slots.length, iw);
+  slots.forEach((s, i) => {
+    const cx = m.l + bw * i + bw / 2;
+    if ((slots.length - 1 - i) % every === 0) g += `<text x="${cx}" y="${H - 8}" text-anchor="middle">${shortDate(s.d)}</text>`;
+    if (s.e) g += `<path d="${barPath(cx - barW / 2, y(s.e.dur / 60), barW, y(0), barW >= 8 ? 4 : 1)}" fill="var(--series-1)"/>`;
+  });
+  // 目標線
+  g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(goalH)}" y2="${y(goalH)}" stroke="var(--text-secondary)" stroke-dasharray="5 4" stroke-width="1.5"/>`;
+  g += `<text x="${W - m.r}" y="${y(goalH) - 5}" text-anchor="end">目標 ${fmtDur(state.settings.goal)}</text>`;
+  // 7 日移動平均
+  const pts = [];
+  slots.forEach((s, i) => {
+    const full = state.entries.filter(e => e.date <= s.key && e.date > keyOf(addDays(s.d, -7)));
+    if (full.length >= 3) { const v = mean(full.map(e => e.dur)); pts.push([m.l + bw * i + bw / 2, y(v / 60), v]); }
+    else pts.push(null);
+  });
+  let dpath = '', pen = false;
+  pts.forEach(p => { if (p) { dpath += (pen ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1); pen = true; } else pen = false; });
+  if (dpath) g += `<path d="${dpath}" fill="none" stroke="var(--series-2)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  // hover
+  slots.forEach((s, i) => {
+    const avg = pts[i] ? `<br><span class="t">7 日平均 ${fmtDur(pts[i][2])}</span>` : '';
+    const tip = s.e ? tipHtml(s.e) + avg : `<div class="t">${s.key}（${WD[s.d.getDay()]}）</div>沒有紀錄`;
+    g += `<rect class="hit" x="${m.l + bw * i}" y="${m.t}" width="${bw}" height="${ih}" data-tip="${esc(tip)}"/>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="每晚睡眠時數長條圖">${g}</svg>`;
+}
+
+function chartSchedule(slots) {
+  const W = chartW(), H = 300, m = { l: 46, r: 12, t: 12, b: 26 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const withE = slots.filter(s => s.e);
+  const tb = bedOffset(state.settings.targetBed), tw = toMin(state.settings.targetWake);
+  let lo = Math.min(tb, ...withE.map(s => s.e.bedOff)) - 30, hi = Math.max(tw, ...withE.map(s => s.e.bedOff + s.e.inBed)) + 30;
+  lo = Math.floor(lo / 60) * 60; hi = Math.ceil(hi / 60) * 60;
+  const y = v => m.t + (v - lo) / (hi - lo) * ih;
+  const bw = iw / slots.length, barW = Math.max(3, Math.min(20, bw * 0.6));
+  let g = '';
+  const step = (hi - lo) / 60 > 12 ? 180 : 120;
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${clock(v)}</text>`;
+  const every = xLabelEvery(slots.length, iw);
+  slots.forEach((s, i) => {
+    const cx = m.l + bw * i + bw / 2;
+    if ((slots.length - 1 - i) % every === 0) g += `<text x="${cx}" y="${H - 8}" text-anchor="middle">${shortDate(s.d)}</text>`;
+    if (s.e) {
+      const y1 = y(s.e.bedOff), y2 = y(s.e.bedOff + s.e.inBed);
+      g += `<rect x="${cx - barW / 2}" y="${y1}" width="${barW}" height="${Math.max(2, y2 - y1)}" rx="${Math.min(4, barW / 2)}" fill="var(--series-1)"/>`;
+    }
+  });
+  [[tb, '目標入睡'], [tw, '目標起床']].forEach(([v, l]) => {
+    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--text-secondary)" stroke-dasharray="5 4" stroke-width="1.5"/><text x="${W - m.r}" y="${y(v) - 5}" text-anchor="end" style="paint-order:stroke;stroke:var(--surface-1);stroke-width:5px;stroke-linejoin:round">${l} ${clock(v)}</text>`;
+  });
+  slots.forEach((s, i) => {
+    g += `<rect class="hit" x="${m.l + bw * i}" y="${m.t}" width="${bw}" height="${ih}" data-tip="${esc(s.e ? tipHtml(s.e) : `<div class='t'>${s.key}</div>沒有紀錄`)}"/>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="作息時間表">${g}</svg>`;
+}
+
+function chartWeekday(list) {
+  const W = Math.min(360, chartW()), H = 220, m = { l: 34, r: 8, t: 22, b: 26 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const order = [1, 2, 3, 4, 5, 6, 0];
+  const avgs = order.map(wd => { const a = list.filter(e => parseKey(e.date).getDay() === wd).map(e => e.dur); return { wd, avg: a.length ? mean(a) : null, n: a.length }; });
+  const valid = avgs.filter(a => a.avg != null);
+  if (!valid.length) return '<div class="empty">還沒有資料</div>';
+  const maxH = Math.max(10, Math.ceil(Math.max(...valid.map(a => a.avg / 60))));
+  const y = v => m.t + ih - (v / maxH) * ih;
+  const bw = iw / 7, barW = Math.min(30, bw * 0.6);
+  const best = valid.reduce((a, b) => b.avg > a.avg ? b : a), worst = valid.reduce((a, b) => b.avg < a.avg ? b : a);
+  let g = '';
+  for (let h = 0; h <= maxH; h += 2) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(h)}" y2="${y(h)}" stroke="var(--grid)"/><text x="${m.l - 5}" y="${y(h) + 4}" text-anchor="end">${h}h</text>`;
+  const gy = y(state.settings.goal / 60);
+  g += `<line x1="${m.l}" x2="${W - m.r}" y1="${gy}" y2="${gy}" stroke="var(--text-secondary)" stroke-dasharray="5 4" stroke-width="1.5"/>`;
+  avgs.forEach((a, i) => {
+    const cx = m.l + bw * i + bw / 2;
+    g += `<text x="${cx}" y="${H - 8}" text-anchor="middle">週${WD[a.wd]}</text>`;
+    if (a.avg != null) {
+      g += `<path d="${barPath(cx - barW / 2, y(a.avg / 60), barW, y(0), 4)}" fill="var(--series-1)"/>`;
+      if (a === best || a === worst) g += `<text x="${cx}" y="${y(a.avg / 60) - 6}" text-anchor="middle" style="fill:var(--text-primary)">${fmtDur(a.avg)}</text>`;
+    }
+    g += `<rect class="hit" x="${m.l + bw * i}" y="${m.t}" width="${bw}" height="${ih}" data-tip="${esc(`<div class='t'>週${WD[a.wd]}</div>` + (a.avg != null ? `平均 <b>${fmtDurZh(a.avg)}</b><br><span class='t'>${a.n} 晚</span>` : '沒有資料'))}"/>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="星期別平均睡眠">${g}</svg>`;
+}
+
+const CAL_BINS = [
+  { max: 300, c: '#0e3d7e', l: '< 5h' }, { max: 360, c: '#1b64be', l: '5–6h' }, { max: 420, c: '#338ced', l: '6–7h' },
+  { max: 480, c: '#6aabf1', l: '7–8h' }, { max: Infinity, c: '#b6d5f8', l: '≥ 8h' }
+];
+function chartCalendar() {
+  const weeks = 18, cell = 15, gap = 3, m = { l: 24, t: 18 };
+  const map = new Map(state.entries.map(e => [e.date, e]));
+  const today = new Date(); const dow = (today.getDay() + 6) % 7; // 週一=0
+  const start = addDays(today, -dow - (weeks - 1) * 7);
+  const W = m.l + weeks * (cell + gap), H = m.t + 7 * (cell + gap);
+  let g = '';
+  ['一', '', '三', '', '五', '', '日'].forEach((t, r) => { if (t) g += `<text x="${m.l - 6}" y="${m.t + r * (cell + gap) + cell - 3}" text-anchor="end" style="font-size:10px">${t}</text>`; });
+  let lastMonth = -1;
+  for (let w = 0; w < weeks; w++) for (let r = 0; r < 7; r++) {
+    const d = addDays(start, w * 7 + r); if (d > today) continue;
+    const k = keyOf(d), e = map.get(k);
+    if (r === 0 && d.getMonth() !== lastMonth) { lastMonth = d.getMonth(); g += `<text x="${m.l + w * (cell + gap)}" y="${m.t - 6}" style="font-size:10px">${d.getMonth() + 1}月</text>`; }
+    const fill = e ? CAL_BINS.find(b => e.dur < b.max).c : '#262a31';
+    g += `<rect x="${m.l + w * (cell + gap)}" y="${m.t + r * (cell + gap)}" width="${cell}" height="${cell}" rx="3" fill="${fill}" ${k === todayKey() ? 'stroke="var(--text-primary)" stroke-width="1"' : ''} data-tip="${esc(e ? tipHtml(e) : `<div class='t'>${k}（${WD[d.getDay()]}）</div>沒有紀錄`)}"/>`;
+  }
+  $('#calLegend').innerHTML = CAL_BINS.map(b => `<span><i style="background:${b.c}"></i>${b.l}</span>`).join('') + `<span><i style="background:#262a31"></i>無紀錄</span>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="睡眠月曆熱圖">${g}</svg>`;
+}
+
+function renderTagImpact() {
+  const all = state.entries;
+  const tags = [...new Set(all.flatMap(e => e.tags || []))];
+  const rows = tags.map(t => {
+    const w = all.filter(e => (e.tags || []).includes(t)), wo = all.filter(e => !(e.tags || []).includes(t));
+    if (w.length < 2 || wo.length < 2) return null;
+    const dd = mean(w.map(e => e.dur)) - mean(wo.map(e => e.dur));
+    const qw = w.filter(e => e.quality).map(e => e.quality), qwo = wo.filter(e => e.quality).map(e => e.quality);
+    const dq = qw.length && qwo.length ? mean(qw) - mean(qwo) : null;
+    return { t, n: w.length, dd, dq };
+  }).filter(Boolean).sort((a, b) => a.dd - b.dd);
+  if (!rows.length) { $('#tagImpact').innerHTML = '<div class="empty">記錄時多勾選標籤，累積幾筆之後這裡就會告訴你哪些習慣讓你睡得更好或更差 🔬</div>'; return; }
+  const maxAbs = Math.max(30, ...rows.map(r => Math.abs(r.dd)));
+  $('#tagImpact').innerHTML = `<div class="tagrow muted" style="font-size:12px"><span>標籤</span><span style="text-align:center">← 睡比較少　｜　睡比較多 →</span><span>時數差</span><span>品質差</span></div>` +
+    rows.map(r => {
+      const pct = Math.abs(r.dd) / maxAbs * 50;
+      const bar = r.dd >= 0 ? `left:50%;width:${pct}%;background:var(--series-1)` : `right:50%;width:${pct}%;background:var(--neg)`;
+      return `<div class="tagrow" data-tip="${esc(`<b>${esc(r.t)}</b><br>有此標籤 ${r.n} 晚<br>平均睡眠 ${r.dd >= 0 ? '多' : '少'} ${fmtDurZh(r.dd)}` + (r.dq != null ? `<br>品質 ${r.dq >= 0 ? '+' : ''}${r.dq.toFixed(1)} 星` : ''))}">
+        <span>${esc(r.t)} <span class="muted" style="font-size:12px">${r.n}晚</span></span>
+        <div class="bar-bg"><div class="mid"></div><div class="bar" style="${bar}"></div></div>
+        <span class="num">${r.dd >= 0 ? '+' : '−'}${fmtDur(Math.abs(r.dd))}</span>
+        <span class="num">${r.dq == null ? '—' : (r.dq >= 0 ? '+' : '') + r.dq.toFixed(1) + ' ⭐'}</span></div>`;
+    }).join('');
+}
+
+function renderInsights(list) {
+  const out = [];
+  const add = (ic, html) => out.push(`<div class="insight"><span class="ic">${ic}</span><div>${html}</div></div>`);
+  if (list.length < 3) { $('#insights').innerHTML = '<div class="empty">至少記錄 3 晚，就能看到專屬的睡眠洞察 ✨</div>'; return; }
+  const g = state.settings.goal;
+  const avg = mean(list.map(e => e.dur));
+  const hit = list.filter(e => e.dur >= g).length;
+  add('📈', `這段期間平均每晚睡 <b>${fmtDurZh(avg)}</b>，有 <b>${hit}/${list.length}</b> 晚（${Math.round(hit / list.length * 100)}%）達到目標。`);
+  const avgBed = mean(list.map(e => e.bedOff)), avgWake = mean(list.map(e => e.wakeMin));
+  add('🕰️', `平均 <b>${clock(avgBed)}</b> 入睡、<b>${clock(avgWake)}</b> 起床。入睡時間的波動約 ±${Math.round(sd(list.map(e => e.bedOff)))} 分鐘。`);
+  const we = list.filter(e => [0, 6].includes(parseKey(e.date).getDay())), wd = list.filter(e => ![0, 6].includes(parseKey(e.date).getDay()));
+  if (we.length >= 2 && wd.length >= 2) {
+    const sj = mean(we.map(midSleep)) - mean(wd.map(midSleep));
+    const lvl = Math.abs(sj) < 45 ? '很小，作息穩定 👍' : Math.abs(sj) < 90 ? '中等，週末可以試著不要差太多' : '偏大！就像每個週末都在出國倒時差 ✈️';
+    add('✈️', `<b>社交時差</b> ${fmtDurZh(Math.abs(sj))}：週末的睡眠中點比平日${sj >= 0 ? '晚' : '早'}，差距${lvl}`);
+  }
+  const best = list.reduce((a, b) => b.dur > a.dur ? b : a), worst = list.reduce((a, b) => b.dur < a.dur ? b : a);
+  add('🏅', `睡最久：${best.date}（${fmtDur(best.dur)}）；睡最少：${worst.date}（${fmtDur(worst.dur)}）。`);
+  const q = list.filter(e => e.quality);
+  if (q.length >= 5) {
+    const good = q.filter(e => e.quality >= 4), bad = q.filter(e => e.quality <= 2);
+    if (good.length >= 2 && bad.length >= 2) {
+      add('⭐', `睡眠品質好（4–5 星）的夜晚平均 <b>${clock(mean(good.map(e => e.bedOff)))}</b> 入睡，品質差的夜晚平均 <b>${clock(mean(bad.map(e => e.bedOff)))}</b> 入睡。`);
+    }
+  }
+  const mo = list.filter(e => e.mood);
+  if (mo.length >= 5) {
+    const xs = mo.map(e => e.dur), ys = mo.map(e => e.mood), mx = mean(xs), my = mean(ys);
+    const r = xs.reduce((s, x, i) => s + (x - mx) * (ys[i] - my), 0) / Math.sqrt(xs.reduce((s, x) => s + (x - mx) ** 2, 0) * ys.reduce((s, y) => s + (y - my) ** 2, 0) || 1);
+    if (r > 0.3) add('😄', `你的起床精神和睡眠時數<b>明顯相關</b>（相關係數 ${r.toFixed(2)}）——睡飽真的有差！`);
+    else if (r < 0.1) add('🤔', `你的起床精神和睡眠時數關係不大（${r.toFixed(2)}），也許「睡多久」不如「幾點睡」或睡眠品質重要。`);
+  }
+  if (list.length >= 10) {
+    const half = Math.floor(list.length / 2), a = mean(list.slice(0, half).map(e => e.bedOff)), b = mean(list.slice(half).map(e => e.bedOff));
+    if (Math.abs(b - a) >= 20) add(b > a ? '🦉' : '🐦', `最近的入睡時間比前期${b > a ? '晚' : '早'}了約 ${Math.round(Math.abs(b - a))} 分鐘${b > a ? '，小心越睡越晚喔' : '，越來越健康了！'}`);
+  }
+  $('#insights').innerHTML = out.join('');
+}
+
+function renderCharts() {
+  const slots = daySlots();
+  const list = slots.filter(s => s.e).map(s => s.e);
+  if (!state.entries.length) {
+    const msg = '<div class="empty">還沒有任何紀錄。先到「今日紀錄」新增，或到「設定」載入範例資料試玩看看 🎲</div>';
+    ['#chartDur', '#chartSched', '#chartWeek', '#chartCal'].forEach(s => $(s).innerHTML = msg);
+    $('#insights').innerHTML = ''; $('#tagImpact').innerHTML = ''; $('#calLegend').innerHTML = ''; return;
+  }
+  $('#chartDur').innerHTML = chartDuration(slots);
+  $('#chartSched').innerHTML = chartSchedule(slots);
+  $('#chartWeek').innerHTML = chartWeekday(list);
+  $('#chartCal').innerHTML = chartCalendar();
+  renderInsights(list);
+  renderTagImpact();
+}
+
+/* ==================== 歷史 ==================== */
+function renderHistory() {
+  const q = $('#search').value.trim().toLowerCase();
+  const rows = state.entries.slice().reverse().filter(e => !q || (e.note || '').toLowerCase().includes(q) || (e.tags || []).join(' ').toLowerCase().includes(q) || e.date.includes(q));
+  if (!rows.length) { $('#histTable').innerHTML = `<tr><td class="empty">${state.entries.length ? '找不到符合的紀錄' : '還沒有紀錄'}</td></tr>`; return; }
+  $('#histTable').innerHTML = `<tr><th>日期</th><th>入睡</th><th>起床</th><th>睡眠</th><th>品質</th><th>精神</th><th>標籤／備註</th><th></th></tr>` +
+    rows.map(e => `<tr>
+      <td class="num">${e.date}<br><span class="muted" style="font-size:12px">週${WD[parseKey(e.date).getDay()]}</span></td>
+      <td class="num">${e.bed}</td><td class="num">${e.wake}</td>
+      <td class="num"><b>${fmtDur(e.dur)}</b>${e.dur >= state.settings.goal ? ' ✔' : ''}${e.nap ? `<br><span class="muted" style="font-size:12px">午睡 ${e.nap}m</span>` : ''}</td>
+      <td>${e.quality ? '⭐'.repeat(e.quality) : '<span class="muted">—</span>'}</td>
+      <td>${e.mood ? MOODS[e.mood - 1] : '<span class="muted">—</span>'}</td>
+      <td class="note">${esc((e.tags || []).join('、'))}${e.note ? `<br>💭 ${esc(e.note)}` : ''}</td>
+      <td style="white-space:nowrap"><button class="btn small" data-edit="${e.date}">編輯</button> <button class="btn small danger" data-del="${e.date}">刪除</button></td></tr>`).join('');
+}
+$('#search').addEventListener('input', renderHistory);
+$('#histTable').addEventListener('click', ev => {
+  const ed = ev.target.dataset.edit, del = ev.target.dataset.del;
+  if (ed) { fillForm(state.entries.find(e => e.date === ed)); showTab('log'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  if (del && confirm(`確定要刪除 ${del} 的紀錄嗎？`)) { state.entries = state.entries.filter(e => e.date !== del); save(); renderAll(); toast('已刪除'); }
+});
+
+/* ==================== 小工具 ==================== */
+function calcBedtimes() {
+  const wake = toMin($('#calcWake').value || '07:00'), lat = state.settings.latency ?? 15;
+  const cyc = [6, 5, 4, 3];
+  $('#calcOut1').innerHTML = cyc.map((c, i) => `<div class="${i < 2 ? 'best' : ''}"><span>${c} 個週期・${fmtDur(c * 90)}</span><b>${clock(wake - c * 90 - lat)}</b><span>${i === 0 ? '最理想' : i === 1 ? '推薦' : i === 2 ? '勉強可以' : '應急'}</span></div>`).join('');
+}
+function calcWakeTimes() {
+  const n = new Date(), now = n.getHours() * 60 + n.getMinutes(), lat = state.settings.latency ?? 15;
+  $('#calcOut2').innerHTML = [3, 4, 5, 6].map(c => `<div class="${c >= 5 ? 'best' : ''}"><span>${c} 個週期・${fmtDur(c * 90)}</span><b>${clock(now + lat + c * 90)}</b><span>起床</span></div>`).join('');
+}
+$('#calcBtn1').addEventListener('click', calcBedtimes);
+$('#calcWake').addEventListener('input', calcBedtimes);
+$('#calcBtn2').addEventListener('click', calcWakeTimes);
+function renderTonight() {
+  const s = state.settings, debt = sleepDebt7(), lat = s.latency ?? 15;
+  const extra = Math.max(0, Math.min(60, debt / 3)); // 一次最多補 1 小時
+  const bed = toMin(s.targetWake) - s.goal - lat - extra;
+  $('#tonight').innerHTML = `<div class="calc-out"><div class="best"><span>建議上床時間</span><b>${clock(bed)}</b><span>明早 ${s.targetWake} 起床</span></div></div>
+    <p class="muted" style="font-size:13px;margin:10px 0 0">計算方式：目標睡眠 ${fmtDur(s.goal)} ＋ 入睡時間 ${lat} 分` +
+    (extra > 0 ? ` ＋ 補眠 ${Math.round(extra)} 分（近 7 天欠了 ${fmtDur(debt)}，一次補一點比週末一次補完健康）` : '（目前沒有睡眠負債 🎉）') + `</p>`;
+}
+let breathing = null;
+$('#breathBtn').addEventListener('click', () => {
+  const c = $('#breathCircle'), info = $('#breathInfo');
+  if (breathing) { clearTimeout(breathing); breathing = null; c.textContent = '準備'; c.style.transform = 'scale(1)'; $('#breathBtn').textContent = '開始'; info.textContent = ''; return; }
+  $('#breathBtn').textContent = '停止';
+  const phases = [['吸氣', 4, 1.35], ['憋氣', 7, 1.35], ['吐氣', 8, 1]];
+  let round = 1, p = 0;
+  const step = () => {
+    if (round > 4) { c.textContent = '完成 🌙'; c.style.transform = 'scale(1)'; $('#breathBtn').textContent = '再來一次'; breathing = null; info.textContent = '晚安，好好睡'; return; }
+    const [name, sec, sc] = phases[p];
+    c.style.transitionDuration = sec + 's'; c.style.transform = `scale(${sc})`;
+    let left = sec; c.innerHTML = `${name}<br>${left}`;
+    info.textContent = `第 ${round} / 4 輪`;
+    const tick = () => { left--; if (left > 0) { c.innerHTML = `${name}<br>${left}`; breathing = setTimeout(tick, 1000); } else { p = (p + 1) % 3; if (p === 0) round++; step(); } };
+    breathing = setTimeout(tick, 1000);
+  };
+  step();
+});
+
+/* ==================== 成就 ==================== */
+function computeBadges() {
+  const E = state.entries, g = state.settings.goal, n = E.length;
+  const cnt = f => E.filter(f).length;
+  const recent14 = E.slice(-14);
+  const cs = recent14.length >= 10 ? consistencyScore(recent14) : 0;
+  const longestLog = bestStreak(() => true);
+  const list = [
+    ['first', '🌱', '第一步', '完成第一筆紀錄', n, 1],
+    ['week', '📅', '一週達人', '連續紀錄 7 天', longestLog, 7],
+    ['month', '🗓️', '月度堅持', '連續紀錄 30 天', longestLog, 30],
+    ['hundred', '💯', '百夜傳說', '累積 100 筆紀錄', n, 100],
+    ['goal7', '😴', '睡飽飽', '連續 7 晚達成睡眠目標', bestStreak(e => e.dur >= g), 7],
+    ['early', '🐦', '早睡鳥', '23:00 前入睡 10 次', cnt(e => e.bedOff < -60), 10],
+    ['riser', '🌅', '晨型人', '6:30 前起床 10 次', cnt(e => e.wakeMin < 390), 10],
+    ['regular', '🎯', '規律大師', '近 14 筆的作息規律分數 ≥ 80', cs, 80],
+    ['dream', '💭', '夢境收藏家', '寫下 10 則備註／夢境', cnt(e => e.note), 10],
+    ['tagger', '🔬', '睡眠科學家', '有 20 晚勾選了標籤', cnt(e => e.tags && e.tags.length), 20],
+    ['perfect', '🌟', '完美一夜', '睡眠品質 5 星且精神 😄', cnt(e => e.quality === 5 && e.mood === 5), 1],
+    ['owl', '🦉', '夜貓子', '凌晨 2 點後才睡（不鼓勵啦）', cnt(e => e.bedOff >= 120), 1],
+    ['bear', '🐻', '冬眠熊', '單晚睡滿 10 小時', cnt(e => e.dur >= 600), 1],
+  ];
+  return list.map(([id, e, nm, d, v, target]) => ({ id, e, n: nm, d, v: Math.min(v || 0, target), target, got: (v || 0) >= target }));
+}
+function renderBadges() {
+  const b = computeBadges(), got = b.filter(x => x.got).length;
+  $('#badgeSummary').textContent = `已解鎖 ${got} / ${b.length} 個成就`;
+  $('#badgeGrid').innerHTML = b.map(x => `<div class="badge ${x.got ? '' : 'locked'}"><div class="e">${x.e}</div><div class="n">${x.n}</div><div class="d">${x.d}</div>` +
+    (x.got ? '<div class="d" style="color:var(--good);margin-top:6px">✔ 已解鎖</div>' : `<div class="progress"><div style="width:${x.v / x.target * 100}%"></div></div><div class="d" style="margin-top:4px">${Math.round(x.v)} / ${x.target}</div>`) + `</div>`).join('');
+}
+
+/* ==================== 設定、備份 ==================== */
+function renderSettings() {
+  const s = state.settings;
+  $('#sName').value = s.name; $('#sGoal').value = s.goal / 60; $('#sLatency').value = s.latency ?? 15;
+  $('#sBed').value = s.targetBed; $('#sWake').value = s.targetWake; $('#sTags').value = s.tags.join(', ');
+  $('#backupInfo').textContent = `目前共 ${state.entries.length} 筆紀錄。上次手動匯出：${state.lastBackup ? new Date(state.lastBackup).toLocaleString('zh-TW') : '從未'}`;
+  renderFileStatus();
+  $('#calcLatency').textContent = s.latency ?? 15;
+}
+$('#btnSaveSettings').addEventListener('click', () => {
+  const s = state.settings;
+  s.name = $('#sName').value.trim();
+  s.goal = Math.round((+$('#sGoal').value || 8) * 60);
+  s.latency = $('#sLatency').value === '' ? 15 : +$('#sLatency').value;
+  s.targetBed = $('#sBed').value || '23:30'; s.targetWake = $('#sWake').value || '07:30';
+  s.tags = $('#sTags').value.split(/[,，]/).map(x => x.trim()).filter(Boolean);
+  save(); renderAll(); buildChips(); toast('設定已儲存 ✔');
+});
+function download(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+async function exportJson() {
+  const data = { app: 'sleep-tracker', version: 1, exportedAt: new Date().toISOString(), settings: state.settings, entries: state.entries.map(stripComputed) };
+  const name = `睡眠紀錄備份_${todayKey()}.json`, text = JSON.stringify(data, null, 2);
+  const file = new File([text], name, { type: 'application/json' });
+  const isPhone = matchMedia('(pointer: coarse)').matches;
+  if (isPhone && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: '睡眠紀錄備份' }); }
+    catch (e) { if (e.name === 'AbortError') return; download(name, text, 'application/json'); }
+  } else download(name, text, 'application/json');
+  state.lastBackup = Date.now(); save(); renderAll(); toast('已匯出備份 📦');
+}
+$('#btnExportJson').addEventListener('click', exportJson);
+$('#btnExportCsv').addEventListener('click', () => {
+  const head = ['日期', '星期', '入睡', '起床', '睡眠時數(小時)', '入睡耗時(分)', '半夜醒來', '午睡(分)', '品質', '精神', '標籤', '備註'];
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = state.entries.map(e => [e.date, '週' + WD[parseKey(e.date).getDay()], e.bed, e.wake, (e.dur / 60).toFixed(2), e.latency || 0, e.wakeups ?? '', e.nap || 0, e.quality || '', e.mood || '', (e.tags || []).join('、'), e.note || ''].map(q).join(','));
+  download(`睡眠紀錄_${todayKey()}.csv`, '﻿' + [head.map(q).join(','), ...rows].join('\r\n'), 'text/csv');
+});
+$('#btnImport').addEventListener('click', () => $('#importFile').click());
+$('#importFile').addEventListener('change', async ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    if (!Array.isArray(data.entries)) throw new Error('格式不符');
+    const before = state.entries.length;
+    applyData(data, 'merge');
+    save(); resetForm(); renderAll(); buildChips();
+    toast(`匯入完成：新增 ${state.entries.length - before} 筆，目前共 ${state.entries.length} 筆紀錄 ✔`);
+  } catch (err) { alert('匯入失敗：' + err.message); }
+  ev.target.value = '';
+});
+$('#btnClear').addEventListener('click', () => {
+  if (!state.entries.length) return toast('目前沒有資料');
+  if (!confirm(`確定要刪除全部 ${state.entries.length} 筆紀錄嗎？此動作無法復原！\n（建議先匯出備份）`)) return;
+  state.entries = []; save(); resetForm(); renderAll(); toast('已清除所有紀錄');
+});
+$('#btnDemo').addEventListener('click', () => {
+  if (state.entries.length && !confirm('載入範例資料會取代目前的紀錄，確定嗎？（建議先匯出備份）')) return;
+  const out = [], tags = DEFAULT_TAGS;
+  for (let i = 60; i >= 1; i--) {
+    const d = addDays(new Date(), -i), wd = d.getDay(), weekend = wd === 0 || wd === 6;
+    const t = tags.filter(() => Math.random() < 0.18);
+    let bed = -45 + (weekend ? 70 : 0) + Math.round((Math.random() - 0.5) * 80);
+    if (t.includes('💻 熬夜工作')) bed += 70; if (t.includes('📖 睡前閱讀')) bed -= 20;
+    let wake = (weekend ? 540 : 435) + Math.round((Math.random() - 0.5) * 50);
+    let lat = 10 + Math.round(Math.random() * 15) + (t.includes('☕ 咖啡因') ? 25 : 0) + (t.includes('📱 睡前滑手機') ? 15 : 0);
+    const e = computeEntry({ date: keyOf(d), bed: clock(bed), wake: clock(wake), latency: lat, wakeups: Math.floor(Math.random() * 3) + (t.includes('🍺 喝酒') ? 2 : 0), nap: t.includes('💤 午睡') ? 25 : 0, tags: t, note: Math.random() < 0.15 ? ['夢到在考試，題目都看不懂', '夢見會飛 ✈️', '睡前想太多事情', '一覺到天亮！'][Math.floor(Math.random() * 4)] : '' });
+    e.quality = Math.max(1, Math.min(5, Math.round(3 + (e.dur - 420) / 60 - (t.includes('🍺 喝酒') ? 1 : 0) + (Math.random() - 0.5))));
+    e.mood = Math.max(1, Math.min(5, Math.round(e.quality + (Math.random() - 0.5) * 1.5)));
+    out.push(e);
+  }
+  state.entries = out; save(); resetForm(); renderAll(); toast('已載入 60 天範例資料，去「圖表分析」看看吧 📊');
+});
+
+/* ==================== Tooltip ==================== */
+const tip = $('#tip');
+document.addEventListener('mousemove', e => {
+  const t = e.target.closest && e.target.closest('[data-tip]');
+  if (!t) { tip.style.display = 'none'; return; }
+  tip.innerHTML = t.getAttribute('data-tip'); tip.style.display = 'block';
+  const r = tip.getBoundingClientRect();
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + r.width > innerWidth - 8) x = e.clientX - r.width - 14;
+  if (y + r.height > innerHeight - 8) y = e.clientY - r.height - 14;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+});
+document.addEventListener('touchstart', e => { if (!e.target.closest('[data-tip]')) tip.style.display = 'none'; });
+let resizeT; addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if ($("#tab-charts").classList.contains("active")) renderCharts(); }, 200); });
+
+/* ==================== 啟動 ==================== */
+function renderAll() {
+  renderGreeting(); renderTiles(); renderBackupBanner(); renderTip();
+  if ($('#tab-charts').classList.contains('active')) renderCharts();
+  if ($('#tab-history').classList.contains('active')) renderHistory();
+  if ($('#tab-tools').classList.contains('active')) { renderTonight(); calcBedtimes(); }
+  if ($('#tab-badges').classList.contains('active')) renderBadges();
+  if ($('#tab-settings').classList.contains('active')) renderSettings();
+}
+$('#fileStatus').addEventListener('click', () => (!window.showDirectoryPicker || (fileOK && !fileError)) ? showTab('settings') : reconnectFolder());
+
+/* ==================== 手機 App（PWA） ==================== */
+const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(console.warn);
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); // 請瀏覽器不要自動清掉資料
+let installEvt = null;
+function renderInstallHint() {
+  const el = $('#installHint'); if (!el) return;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let hidden = false; try { hidden = localStorage.getItem('hideInstall') === '1'; } catch {}
+  if (isStandalone || hidden) { el.innerHTML = ''; return; }
+  let msg = '';
+  if (installEvt) msg = `📲 可以把睡眠追蹤器安裝到主畫面，像 App 一樣使用　<button class="btn small" id="btnInstall">安裝</button>`;
+  else if (ios && location.protocol.startsWith('http')) msg = `📲 加到主畫面：點 Safari 下方的 <b>分享</b> 按鈕 <b>⬆︎</b> → 選 <b>「加入主畫面」</b>`;
+  el.innerHTML = msg ? `<div class="banner" style="background:#16233f;border-color:#2a4a80;color:#cfe0ff"><span>${msg}</span><button class="btn small" id="btnHideInstall">不用了</button></div>` : '';
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; renderInstallHint(); });
+window.addEventListener('appinstalled', () => { installEvt = null; renderInstallHint(); toast('🎉 已安裝到主畫面'); });
+document.addEventListener('click', async e => {
+  if (e.target.id === 'btnInstall' && installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; renderInstallHint(); }
+  if (e.target.id === 'btnHideInstall') { try { localStorage.setItem('hideInstall', '1'); } catch {} renderInstallHint(); }
+});
+$('#btnConnect').addEventListener('click', connectFolder);
+$('#btnDisconnect').addEventListener('click', async () => {
+  if (!dirHandle) return toast('目前沒有連接資料夾');
+  if (!confirm('取消連接後，新紀錄只會存在瀏覽器裡（資料夾裡已有的檔案不會被刪除）。確定嗎？')) return;
+  dirHandle = null; fileOK = false; lastFileSave = null; await kv('del', 'dir'); renderFileStatus(); toast('已取消連接');
+});
+load();
+initFolder();
+renderInstallHint();
+buildRating($('#rQuality'), QUALITY, null, 'quality');
+buildRating($('#rMood'), MOODS, MOOD_NAMES, 'mood');
+resetForm();
+renderAll();
+</script>
+</body>
+</html>
